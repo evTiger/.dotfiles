@@ -308,6 +308,53 @@ config.mouse_bindings = {
     },
 }
 
+----------- WezTermコピーモードのキー割り当て (tmux風) -----------
+-- wezterm.gui はGUI起動時のみ存在するため、ない場合は何もしない
+if wezterm.gui then
+    local copy_mode = wezterm.gui.default_key_tables().copy_mode
+
+    -- コピーしてコピーモードを終了するアクション
+    local copy_and_close = wezterm.action.Multiple {
+        { CopyTo = 'ClipboardAndPrimarySelection' },
+        { CopyMode = 'Close' },
+    }
+
+    -- 上書きするキー(同じキーがデフォルトに残らないよう、先に取り除く)
+    local overrides = {
+        -- Space : 選択開始 (tmuxの begin-selection と同じ)
+        { key = 'Space', mods = 'NONE', action = wezterm.action.CopyMode { SetSelectionMode = 'Cell' } },
+        -- Enter : コピーして終了
+        { key = 'Enter', mods = 'NONE', action = copy_and_close },
+        -- Ctrl + C : コピーして終了
+        { key = 'c', mods = 'CTRL', action = copy_and_close },
+    }
+
+    local function same_key(a, b)
+        return a.key == b.key and (a.mods or 'NONE') == (b.mods or 'NONE')
+    end
+
+    local filtered = {}
+    for _, binding in ipairs(copy_mode) do
+        local overridden = false
+        for _, o in ipairs(overrides) do
+            if same_key(binding, o) then
+                overridden = true
+                break
+            end
+        end
+        if not overridden then
+            table.insert(filtered, binding)
+        end
+    end
+    for _, o in ipairs(overrides) do
+        table.insert(filtered, o)
+    end
+
+    config.key_tables = {
+        copy_mode = filtered,
+    }
+end
+
 ----------- キー割り当て -----------
 config.keys = {
     -- =================================================================
@@ -363,6 +410,13 @@ config.keys = {
             wezterm.GLOBAL["snc_path_" .. tostring(pane_id)] = nil
             window:perform_action(wezterm.action.CloseCurrentPane { confirm = true }, pane)
         end),
+    },
+
+    -- Ctrl + Shift + C : Weztermのコピーモードに入る
+    {
+        key = 'c',
+        mods = 'CTRL|SHIFT',
+        action = wezterm.action.ActivateCopyMode,
     },
 
     -- Ctrl + Shift + Z : ペインのズーム状態を切り替え
