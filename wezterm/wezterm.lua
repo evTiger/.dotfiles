@@ -220,10 +220,21 @@ end)
 
 ----------- Ctrl + Shift + Z 用関数 -----------
 local function apply_zoom_style(window, is_zoomed)
+    local thickness = 0
     if is_zoomed then
         local dims = window:get_dimensions()
-        local thickness = dims.pixel_width * 0.0125
+        thickness = dims.pixel_width * 0.0125
+    end
 
+    -- 前回と同じ状態なら何もしない(毎秒の再設定を防ぐ)
+    local state_key = "zoom_style_" .. tostring(window:window_id())
+    local state = tostring(thickness)
+    if wezterm.GLOBAL[state_key] == state then
+        return
+    end
+    wezterm.GLOBAL[state_key] = state
+
+    if is_zoomed then
         window:set_config_overrides({
             window_frame = {
                 active_titlebar_bg = 'none',
@@ -268,15 +279,17 @@ end)
 -- tmux等からのOSC 1337 (SetUserVar) シーケンスを受け取るリスナー
 wezterm.on("user-var-changed", function(window, pane, name, value)
     if name == "TMUX_ZOOM" then
-        local tab = window:active_tab()
+        local tab = pane:tab()
         if tab then
             local tab_id = tostring(tab:tab_id())
             -- タブごとにtmuxのズーム状態を記憶する
             wezterm.GLOBAL["tmux_zoom_" .. tab_id] = value
-            
-            -- 即座にスタイルに反映
-            local wezterm_zoomed = is_tab_zoomed(tab)
-            apply_zoom_style(window, wezterm_zoomed or (value == "1"))
+
+            -- 今見ているタブのときだけ即座に反映
+            local active = window:active_tab()
+            if active and active:tab_id() == tab:tab_id() then
+                apply_zoom_style(window, is_tab_zoomed(tab) or (value == "1"))
+            end
         end
     end
 end)
@@ -368,6 +381,7 @@ config.keys = {
             local selectiontext = window:get_selection_text_for_pane(pane)
             if selectiontext ~= "" then
                 window:perform_action(wezterm.action.CopyTo 'Clipboard', pane)
+                window:perform_action(wezterm.action.ClearSelection, pane)
             else
                 window:perform_action(wezterm.action.SendKey { key = 'c', mods = 'CTRL' }, pane)
             end
