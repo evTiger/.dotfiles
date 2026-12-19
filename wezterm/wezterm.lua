@@ -11,20 +11,21 @@ config.skip_close_confirmation_for_processes_named = {}
 config.default_domain = 'local'
 config.default_prog = { 'cmd.exe' }
 config.launch_menu = {
-    -- WSL (Ubuntu)
-    {
-        label = "WSL (Ubuntu)",
-        domain = { DomainName = "WSL:Ubuntu" },
-    },
-
-    -- PowerShell (通常)
+    -- PowerShell
     {
         label = "PowerShell",
         args = { "pwsh.exe" },
         domain = { DomainName = "local" },
     },
 
-    -- Windows Terminal PowerShell (管理者)
+
+    -- WSL (Ubuntu)
+    {
+        label = "WSL (Ubuntu)",
+        domain = { DomainName = "WSL:Ubuntu" },
+    },
+
+    -- PowerShell (Admin)
     {
         label = "Windows Terminal PowerShell (Admin)",
         args = {
@@ -36,14 +37,14 @@ config.launch_menu = {
         domain = { DomainName = "local" },
     },
 
-    -- Command Prompt (通常)
+    -- CMD
     {
         label = "Command Prompt",
         args = { "cmd.exe" },
         domain = { DomainName = "local" },
     },
 
-    -- Windows Terminal CMD (管理者)
+    -- CMD (Admin)
     {
         label = "Windows Terminal CMD (Admin)",
         args = {
