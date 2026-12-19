@@ -6,6 +6,8 @@ local win_home = wezterm.home_dir
 local win_user = win_home:match("[^\\]+$") or "default"
 
 config.automatically_reload_config = true
+config.skip_close_confirmation_for_processes_named = {}
+
 config.default_domain = 'local'
 config.default_prog = { 'cmd.exe' }
 config.launch_menu = {
