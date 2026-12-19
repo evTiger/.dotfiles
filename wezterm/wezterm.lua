@@ -6,25 +6,20 @@ local win_home = wezterm.home_dir
 local win_user = win_home:match("[^\\]+$") or "default"
 
 config.automatically_reload_config = true
-config.default_domain = 'WSL:Ubuntu'
+config.default_domain = 'local'
+config.default_prog = { 'cmd.exe' }
 config.launch_menu = {
+    -- WSL (Ubuntu)
+    {
+        label = "WSL (Ubuntu)",
+        domain = { DomainName = "WSL:Ubuntu" },
+    },
+
     -- PowerShell (通常)
     {
         label = "PowerShell",
         args = { "pwsh.exe" },
         domain = { DomainName = "local" },
-    },
-
-    -- JAVA演習
-    {
-        label = "Java26 BYOD",
-        args = {
-            [[C:\oit\java26-byod\PortableGit-2.55.0.3-64\usr\bin\bash.exe]],
-            "--login",
-            "-i",
-        },
-        domain = { DomainName = "local" },
-	cwd = [[C:\Users\81806\oithomes\java\kadai\java26]],
     },
 
     -- Windows Terminal PowerShell (管理者)
@@ -368,8 +363,58 @@ if wezterm.gui then
     }
 end
 
+----------- 起動時のシェル選択画面 -----------
+local mux = wezterm.mux
+local act = wezterm.action
+
+-- 選択肢は config.launch_menu をそのまま使う (Ctrl+Shift+P のランチャーと共通)
+local shell_choices = config.launch_menu
+
+-- 選択画面を表示する。close_placeholder=true なら選択後に元のペイン(仮のcmd)を閉じる
+local function show_shell_chooser(window, pane, close_placeholder)
+    local items = {}
+    for i, c in ipairs(shell_choices) do
+        table.insert(items, { id = tostring(i), label = c.label })
+    end
+
+    window:perform_action(act.InputSelector {
+        title = "起動するシェルを選択",
+        choices = items,
+        action = wezterm.action_callback(function(win, p, id, label)
+            if not id then return end -- Esc でキャンセル時は仮のcmdが残る
+            win:perform_action(act.SpawnCommandInNewTab(shell_choices[tonumber(id)]), p)
+            if close_placeholder then
+                p:send_text("exit\r") -- 仮のcmdを終了してタブを閉じる
+            end
+        end),
+    }, pane)
+end
+
+-- 起動時に一度だけ選択画面を出す
+wezterm.on("gui-attached", function(domain)
+    if wezterm.GLOBAL.chooser_done then return end
+    wezterm.GLOBAL.chooser_done = true
+
+    for _, mux_win in ipairs(mux.all_windows()) do
+        local gui_win = mux_win:gui_window()
+        if gui_win then
+            show_shell_chooser(gui_win, gui_win:active_pane(), true)
+            return
+        end
+    end
+end)
+
 ----------- キー割り当て -----------
 config.keys = {
+    -- Ctrl + Shift + T : 選択画面から新しいタブを開く
+    {
+        key = 't',
+        mods = 'CTRL|SHIFT',
+        action = wezterm.action_callback(function(window, pane)
+            show_shell_chooser(window, pane, false)
+        end),
+    },
+
     -- =================================================================
     -- 1. WezTerm 本体の操作 (修飾キー: CTRL, CTRL+SHIFT)
     -- =================================================================
