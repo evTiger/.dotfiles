@@ -407,6 +407,58 @@ wezterm.on("gui-attached", function(domain)
     end
 end)
 
+----------- ペイン分割 (元のペインと同じシェルで開く) -----------
+-- 一時的に実行されただけのシェル (cmd /c や pwsh -Command など) かどうか
+local function is_oneshot_shell(exe, argv)
+    local oneshot = false
+    for i, arg in ipairs(argv or {}) do
+        local a = arg:lower()
+        if i > 1 then
+            if exe == "cmd.exe" then
+                if a:find("^/k") then return false end
+                if a:find("^/c") then return true end
+            elseif a == "-noexit" then
+                return false
+            elseif a == "-c" or a == "-command" or a == "-f" or a == "-file"
+                or a == "-encodedcommand" then
+                oneshot = true
+            end
+        end
+    end
+    return oneshot
+end
+
+-- 元のペインと同じシェルを開くための SpawnCommand を返す
+local function same_shell_command(pane)
+    -- WSLドメインのペイン : ドメインを引き継ぐだけでWSLが開く
+    if pane:get_domain_name() ~= "local" then
+        return { domain = "CurrentPaneDomain" }
+    end
+
+    -- ローカルのペイン : 実行中のプロセスから親へ辿り、最初に見つかったシェルを使う
+    -- (vim などの実行中や、cmd から pwsh / wsl を手動で起動した場合にも対応)
+    local info = pane:get_foreground_process_info()
+    for _ = 1, 20 do
+        if not info then break end
+        local exe = (info.executable or ""):match("[^\\/]+$") or info.name or ""
+        exe = exe:lower()
+
+        if exe == "wsl.exe" then
+            return { domain = { DomainName = "WSL:Ubuntu" } }
+        end
+        if (exe == "pwsh.exe" or exe == "powershell.exe" or exe == "cmd.exe")
+            and not is_oneshot_shell(exe, info.argv) then
+            return { domain = "CurrentPaneDomain", args = { exe } }
+        end
+        if exe == "wezterm-gui.exe" then break end
+
+        info = wezterm.procinfo.get_info_for_pid(info.ppid)
+    end
+
+    -- 判別できなければ default_prog で開く
+    return { domain = "CurrentPaneDomain" }
+end
+
 ----------- キー割り当て -----------
 config.keys = {
     -- Ctrl + Shift + T : 選択画面から新しいタブを開く
@@ -452,14 +504,18 @@ config.keys = {
     {
         key = '|',
         mods = 'CTRL|SHIFT',
-        action = wezterm.action.SplitHorizontal { domain = 'CurrentPaneDomain' },
+        action = wezterm.action_callback(function(window, pane)
+            window:perform_action(act.SplitHorizontal(same_shell_command(pane)), pane)
+        end),
     },
 
     -- Ctrl + Shift + _ : ペインを上下に分割
     {
         key = '_',
         mods = 'CTRL|SHIFT',
-        action = wezterm.action.SplitVertical { domain = 'CurrentPaneDomain' },
+        action = wezterm.action_callback(function(window, pane)
+            window:perform_action(act.SplitVertical(same_shell_command(pane)), pane)
+        end),
     },
 
     -- Ctrl + Shift + X : 現在のペインを確認付きで閉じる
